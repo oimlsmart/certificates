@@ -9,10 +9,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Checkout the certificates corpus (the data SSOT, digitalized tier only)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: oimlsmart/certificates-data
           path: vendor/certificates-data
@@ -22,7 +22,7 @@ jobs:
             stats
             manifest.jsonl
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm ci
