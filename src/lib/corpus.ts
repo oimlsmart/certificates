@@ -42,6 +42,10 @@ export function manifest(): ManifestEntry[] {
   if (!_manifest) {
     const text = readFileSync(join(DATA, 'manifest.jsonl'), 'utf8')
     _manifest = text.split('\n').filter(Boolean).map(l => JSON.parse(l))
+      // A register row can arrive without a certificate number (certificates-data
+      // id 6992 has num: null): there is nothing to list or route with, so
+      // drop it instead of tripping every manifest consumer.
+      .filter((e: ManifestEntry) => typeof e.num === 'string' && e.num.length > 0)
   }
   return _manifest
 }
