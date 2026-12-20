@@ -1,0 +1,25 @@
+# Cloudflare Worker for the OIML-CS certificates API (TODO F2.1, non-owner slice).
+#
+# Placeholders only — nothing here is deployed or account-specific:
+#   * create the D1 database (`wrangler d1 create certificates`) and paste its
+#     database_id below;
+#   * uncomment the custom-domain route once DNS ownership is confirmed.
+# See README.md for the ingest and deploy sequence.
+
+name = "certificates-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+PUBLIC_ORIGIN = "https://certificates.oimlsmart.org"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "certificates"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+# Deploy-time placeholder; requires the certificates.oimlsmart.org zone/route:
+# routes = [
+#   { pattern = "certificates.oimlsmart.org", custom_domain = true },
+# ]
