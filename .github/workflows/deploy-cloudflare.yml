@@ -1,0 +1,66 @@
+name: Deploy to Cloudflare Pages
+
+# Cloudflare Pages deploy for the OIML SMART static estate. The existing
+# GitHub Pages deploy stays active until the DNS cutover is verified.
+# When CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not configured,
+# the publish step is skipped with a notice.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout the shell package (the chrome SSOT)
+        uses: actions/checkout@v4
+        with:
+          repository: oimlsmart/site-shell
+          path: vendor/site-shell
+
+      - name: Checkout the certificates corpus (the data SSOT, digitalized tier only)
+        uses: actions/checkout@v4
+        with:
+          repository: oimlsmart/certificates-data
+          path: vendor/certificates-data
+          sparse-checkout: |
+            ocr_md
+            schema
+            stats
+            manifest.jsonl
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Cloudflare credentials check
+        env:
+          CF_CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        if: env.CF_CONFIGURED != 'true'
+        run: |
+          echo "::notice::Cloudflare Pages publish SKIPPED: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secrets are not configured."
+
+      - name: Publish to Cloudflare Pages
+        env:
+          CF_CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        if: env.CF_CONFIGURED == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=certificates
