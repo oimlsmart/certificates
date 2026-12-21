@@ -10,6 +10,8 @@
 import { API_SCHEMA, detailJsonLd, listJsonLd, parseListQuery, wantsJsonLd } from './core.ts'
 import { handleMcpMessage } from './mcp.ts'
 import { type CertificateStore, type D1Database, d1Store } from './store.ts'
+import openapi from '../openapi.json' with { type: 'json' }
+import mcpServerCard from '../mcp-server-card.json' with { type: 'json' }
 
 export interface Env {
   DB?: D1Database
@@ -63,6 +65,16 @@ export async function dispatch(
   }
 
   try {
+    if (url.pathname === '/openapi.json') {
+      if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
+      return json(openapi, 200, { 'Cache-Control': 'public, max-age=300' })
+    }
+
+    if (url.pathname === '/.well-known/mcp') {
+      if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
+      return json(mcpServerCard, 200, { 'Cache-Control': 'public, max-age=300' })
+    }
+
     if (url.pathname === '/healthz') {
       if (method !== 'GET') return methodNotAllowed('GET')
       try {

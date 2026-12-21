@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use the OIML-CS certificates data, browser or Worker API, please cite it using the metadata below."
+type: software
+title: "OIML-CS Certificates browser and Worker API"
+abstract: "The public browser and D1-backed Worker API over the OIML-CS certificate register."
+authors:
+  - name: "OIML SMART"
+version: 0.1.0
+repository-code: "https://github.com/oimlsmart/certificates"
+url: "https://www.oimlsmart.org/certificates/"
+license: MIT
+keywords:
+  - OIML
+  - OIML-CS
+  - certificates
+  - legal metrology

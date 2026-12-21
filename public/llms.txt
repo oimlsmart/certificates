@@ -1,0 +1,17 @@
+# OIML-CS Certificates
+
+> OIML-CS certificate register browser: certificate rows, digitalized records and the OIML-CS register data.
+
+## Machine-readable
+
+- [Static API](https://www.oimlsmart.org/certificates/api/certificates.json): JSON snapshot of the certificate manifest (6,555 rows)
+- [OpenAPI 3.1](https://www.oimlsmart.org/certificates/openapi.json): Certificates Worker API description
+- [Worker API](https://certificates.oimlsmart.org/v1/certificates): live certificate list, filters and facets (planned custom domain)
+- [MCP server card](https://www.oimlsmart.org/certificates/.well-known/mcp): agent tools (search_certificates, get_certificate)
+- [API catalogue](https://www.oimlsmart.org/docs/api-catalogue/): endpoints across the OIML SMART estate
+
+## Corpus
+
+- [Browse certificates](https://www.oimlsmart.org/certificates/browse/): certificate register browser
+- [Schemas](https://www.oimlsmart.org/certificates/schemas/): certificate record schemas
+- [Story](https://www.oimlsmart.org/certificates/story/): what the register contains
