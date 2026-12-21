@@ -8,7 +8,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "check:nav": "node scripts/check-nav.mjs",
-    "test:worker": "node --test worker/test/core.test.ts worker/test/handler.test.ts worker/test/mcp.test.ts worker/test/ingest.test.ts worker/test/d1.test.ts",
+    "test:worker": "node --test worker/test/core.test.ts worker/test/handler.test.ts worker/test/mcp.test.ts worker/test/ingest.test.ts worker/test/d1.test.ts worker/test/discovery.test.ts",
     "ingest:certificates": "node worker/scripts/ingest.mjs"
   },
   "dependencies": {

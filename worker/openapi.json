@@ -1,0 +1,241 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OIML-CS Certificates API",
+    "version": "0.1.0",
+    "summary": "Read-only API over the OIML-CS certificates register",
+    "description": "D1-backed read API over the OIML-CS certificate register (6,555 rows): filtering, facets, JSON-LD content negotiation and an MCP endpoint (search_certificates, get_certificate).",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://certificates.oimlsmart.org",
+      "description": "Certificates Worker custom domain"
+    },
+    {
+      "url": "https://www.oimlsmart.org/certificates",
+      "description": "Front-door route (planned; until the Worker is deployed)"
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "health",
+        "summary": "Service health and certificate count",
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status", "service", "schema", "certificates"],
+                  "properties": {
+                    "status": { "type": "string", "enum": ["ok", "degraded"] },
+                    "service": { "type": "string", "const": "oiml-certificates" },
+                    "schema": { "type": "string", "const": "oiml-certificates-api/2" },
+                    "certificates": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "503": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/certificates": {
+      "get": {
+        "operationId": "listCertificates",
+        "summary": "List, filter and facet certificate rows",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" }, "description": "Free text; whitespace-separated tokens are ANDed." },
+          { "name": "recommendation", "in": "query", "schema": { "type": "string" }, "description": "R60, R060, r76 and similar are canonicalized." },
+          { "name": "issuer", "in": "query", "schema": { "type": "string" }, "description": "Exact IA code, case-insensitive (e.g. NL1)." },
+          { "name": "ia", "in": "query", "schema": { "type": "string" }, "description": "Alias for issuer." },
+          { "name": "applicant", "in": "query", "schema": { "type": "string" }, "description": "Case-insensitive substring." },
+          { "name": "year", "in": "query", "schema": { "type": "string" }, "description": "Exact register issuing year." },
+          { "name": "status", "in": "query", "schema": { "type": "string" }, "description": "Exact register status (Valid, Suspended, Withdrawn)." },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 50 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered certificate list with corpus facets",
+            "headers": {
+              "Vary": { "schema": { "type": "string", "const": "Accept" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CertificateList" }
+              },
+              "application/ld+json": {
+                "schema": { "type": "object", "description": "schema.org ItemList of CreativeWork nodes" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/certificates/{id}": {
+      "get": {
+        "operationId": "getCertificate",
+        "summary": "One certificate by numeric id or URL-encoded certificate number",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" }, "description": "Numeric certificate id or URL-encoded certificate number." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Certificate detail",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CertificateDetailResponse" }
+              },
+              "application/ld+json": {
+                "schema": { "type": "object", "description": "schema.org CreativeWork node" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "operationId": "mcp",
+        "summary": "MCP JSON-RPC 2.0 endpoint (tools: search_certificates, get_certificate)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "description": "JSON-RPC 2.0 request or batch" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "JSON-RPC response" },
+          "202": { "description": "Notification accepted" },
+          "400": { "description": "Parse error" }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "openapi",
+        "summary": "This OpenAPI 3.1 document",
+        "responses": { "200": { "description": "OpenAPI 3.1 document" } }
+      }
+    },
+    "/.well-known/mcp": {
+      "get": {
+        "operationId": "mcpServerCard",
+        "summary": "MCP server card",
+        "responses": { "200": { "description": "MCP server card" } }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Error": {
+        "description": "Error response",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["schema", "error"],
+        "properties": {
+          "schema": { "type": "string" },
+          "error": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      },
+      "FacetValue": {
+        "type": "object",
+        "required": ["value", "count"],
+        "properties": {
+          "value": { "type": "string" },
+          "count": { "type": "integer" }
+        }
+      },
+      "Facets": {
+        "type": "object",
+        "properties": {
+          "recommendation": { "type": "array", "items": { "$ref": "#/components/schemas/FacetValue" } },
+          "issuer": { "type": "array", "items": { "$ref": "#/components/schemas/FacetValue" } },
+          "year": { "type": "array", "items": { "$ref": "#/components/schemas/FacetValue" } },
+          "status": { "type": "array", "items": { "$ref": "#/components/schemas/FacetValue" } }
+        }
+      },
+      "CertificateSummary": {
+        "type": "object",
+        "required": ["id", "num", "recommendation", "hasDigitalized", "hasStructured", "url"],
+        "properties": {
+          "id": { "type": "integer" },
+          "num": { "type": "string" },
+          "recommendation": { "type": "string" },
+          "name": { "type": ["string", "null"] },
+          "applicant": { "type": ["string", "null"] },
+          "year": { "type": ["string", "null"] },
+          "status": { "type": ["string", "null"] },
+          "issuer": { "type": ["string", "null"] },
+          "idStatus": { "type": ["integer", "null"] },
+          "downloadStatus": { "type": ["string", "null"] },
+          "hasDigitalized": { "type": "boolean" },
+          "hasStructured": { "type": "boolean" },
+          "reconciliation": { "type": ["string", "null"] },
+          "url": { "type": "string" }
+        }
+      },
+      "CertificateList": {
+        "type": "object",
+        "required": ["schema", "total", "limit", "offset", "facets", "certificates"],
+        "properties": {
+          "schema": { "type": "string", "const": "oiml-certificates-api/2" },
+          "total": { "type": "integer" },
+          "limit": { "type": "integer" },
+          "offset": { "type": "integer" },
+          "facets": { "$ref": "#/components/schemas/Facets" },
+          "certificates": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/CertificateSummary" }
+          }
+        }
+      },
+      "CertificateDetail": {
+        "allOf": [
+          { "$ref": "#/components/schemas/CertificateSummary" },
+          {
+            "type": "object",
+            "properties": {
+              "registerView": { "type": ["string", "null"] },
+              "fileName": { "type": ["string", "null"] },
+              "localPath": { "type": ["string", "null"] },
+              "document": { "type": ["object", "null"] },
+              "provenance": { "type": ["object", "null"] },
+              "reconciliationDetail": { "type": ["object", "null"] },
+              "digitalized": { "type": ["object", "null"] }
+            }
+          }
+        ]
+      },
+      "CertificateDetailResponse": {
+        "type": "object",
+        "required": ["schema", "certificate"],
+        "properties": {
+          "schema": { "type": "string", "const": "oiml-certificates-api/2" },
+          "certificate": { "$ref": "#/components/schemas/CertificateDetail" }
+        }
+      }
+    }
+  }
+}

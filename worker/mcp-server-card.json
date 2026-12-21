@@ -1,0 +1,18 @@
+{
+  "$schema": "https://modelcontextprotocol.io/schemas/registry/server-card-1.json",
+  "name": "oiml-certificates",
+  "display_name": "OIML-CS Certificates API",
+  "version": "0.1.0",
+  "description": "Model Context Protocol server over the OIML-CS certificates register: search and filter certificate rows by recommendation, issuer, applicant, year and status, and fetch one certificate with its structured record and digitalized text.",
+  "endpoint": "/mcp",
+  "transports": ["streamable-http"],
+  "protocol_versions": ["2025-06-18", "2025-03-26"],
+  "tools": [
+    "search_certificates",
+    "get_certificate"
+  ],
+  "auth": { "status": "not-required-for-read-tools" },
+  "documentation": "https://www.oimlsmart.org/certificates/",
+  "rights": "OIML-CS certificate data is published by OIML; see the site notices for terms of use.",
+  "repository": "https://github.com/oimlsmart/certificates"
+}
