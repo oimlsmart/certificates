@@ -1,20 +1,17 @@
-# Cloudflare Worker for the OIML-CS certificates API (TODO F2.1, non-owner slice).
-#
-# Placeholders only — nothing here is deployed or account-specific:
-#   * create the D1 database (`wrangler d1 create certificates`) and paste its
-#     database_id below;
-#   * uncomment the custom-domain route once DNS ownership is confirmed.
-# See README.md for the ingest and deploy sequence.
+# Cloudflare Worker for the OIML-CS certificates API + MCP + R2 PDF service.
+# See README.md for the ingest, R2 upload, and deploy sequence.
 
 name = "certificates-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
+routes = [
+  { pattern = "certificates.oimlsmart.org", custom_domain = true },
+]
 
 [vars]
 PUBLIC_ORIGIN = "https://certificates.oimlsmart.org"
-# Owner-gated by default: set to "true" only when public PDF redistribution is authorized.
-PDF_PUBLIC_ACCESS = "false"
+PDF_PUBLIC_ACCESS = "true"
 # Optional overrides for rights/license headers and cross-link origins:
 # PDF_RIGHTS = "Copyright OIML / respective Issuing Authorities."
 # PDF_LICENSE = "Authorized Public Distribution (OIML-CS)"
@@ -31,8 +28,3 @@ database_id = "1c59292d-5dca-4604-8469-78de47a15b39"
 [[r2_buckets]]
 binding = "PDFS"
 bucket_name = "certificates-pdfs"
-
-# Deploy-time placeholder; requires the certificates.oimlsmart.org zone/route:
-# routes = [
-#   { pattern = "certificates.oimlsmart.org", custom_domain = true },
-# ]
