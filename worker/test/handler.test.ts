@@ -216,10 +216,13 @@ test('GET /v1/certificates/:id negotiates JSON-LD', async () => {
   assert.equal(payload['@type'], 'CreativeWork')
   assert.equal(payload['@id'], `${ORIGIN}/v1/certificates/1`)
   assert.equal(payload.identifier, 'R060/2000-GB1-2005.02 Rev. 1')
-  assert.equal(payload.sameAs, 'https://www.oiml.org/en/oiml-cs/certificat_view?certificate=R060/2000-GB1-2005.02 Rev. 1')
+  assert.deepEqual(payload.sameAs, [
+    'https://www.oiml.org/en/oiml-cs/certificat_view?certificate=R060/2000-GB1-2005.02%20Rev.%201',
+    'https://cnml.oimlsmart.org/verify?certificate=R060%2F2000-GB1-2005.02%20Rev.%201',
+  ])
   assert.equal(
     payload.isBasedOn,
-    'https://raw.githubusercontent.com/oimlsmart/certificates-data/main/certificates/R60/2000/doc-1.pdf',
+    `${ORIGIN}/pdfs/certificates/R60/2000/r060-2000-gb1-2005-02-rev1.pdf`,
   )
 })
 
@@ -233,15 +236,22 @@ test('unknown paths and wrong methods return JSON errors', async () => {
 
   const postList = await call('/v1/certificates', { method: 'POST' })
   assert.equal(postList.status, 405)
-  assert.equal(postList.headers.get('allow'), 'GET')
+  assert.equal(postList.headers.get('allow'), 'GET, HEAD')
 
   const postHealth = await call('/healthz', { method: 'POST' })
   assert.equal(postHealth.status, 405)
-  assert.equal(postHealth.headers.get('allow'), 'GET')
+  assert.equal(postHealth.headers.get('allow'), 'GET, HEAD')
 
   const getDetailPost = await call('/v1/certificates/1', { method: 'POST' })
   assert.equal(getDetailPost.status, 405)
-  assert.equal(getDetailPost.headers.get('allow'), 'GET')
+  assert.equal(getDetailPost.headers.get('allow'), 'GET, HEAD')
+
+  // HEAD is supported on GET routes with empty body (RFC 9110 §9.3.2)
+  for (const path of ['/healthz', '/v1/certificates', '/v1/certificates/1']) {
+    const headRes = await call(path, { method: 'HEAD' })
+    assert.equal(headRes.status, 200, `HEAD ${path} should return 200`)
+    assert.equal(await headRes.text(), '')
+  }
 
   const getMcp = await call('/mcp')
   assert.equal(getMcp.status, 405)

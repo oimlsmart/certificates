@@ -74,6 +74,9 @@
               },
               "application/ld+json": {
                 "schema": { "type": "object", "description": "schema.org ItemList of CreativeWork nodes" }
+              },
+              "text/turtle": {
+                "schema": { "type": "string", "description": "RDF 1.1 Turtle representation of the ItemList and certificates" }
               }
             }
           },
@@ -91,15 +94,73 @@
         "responses": {
           "200": {
             "description": "Certificate detail",
+            "headers": {
+              "Vary": { "schema": { "type": "string", "const": "Accept" } }
+            },
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/CertificateDetailResponse" }
               },
               "application/ld+json": {
-                "schema": { "type": "object", "description": "schema.org CreativeWork node" }
+                "schema": { "type": "object", "description": "schema.org CreativeWork node with CNML, Recommendation, and vocabulary cross-links" }
+              },
+              "text/turtle": {
+                "schema": { "type": "string", "description": "RDF 1.1 Turtle representation with CNML, Recommendation, and vocabulary cross-links" }
               }
             }
           },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/pdfs/{key}": {
+      "get": {
+        "operationId": "getCertificatePdf",
+        "summary": "Stream a certificate PDF from R2 (owner-gated by default; supports Range, ETag/If-None-Match, If-Match, If-Range)",
+        "parameters": [
+          { "name": "key", "in": "path", "required": true, "schema": { "type": "string" }, "description": "R2 object key ending in .pdf (e.g. certificates/R60/2000/r060-2000-gb1-2005-02-rev1.pdf)." },
+          { "name": "Range", "in": "header", "schema": { "type": "string" }, "description": "Byte range request (e.g. bytes=0-1023)." },
+          { "name": "If-None-Match", "in": "header", "schema": { "type": "string" }, "description": "Conditional ETag match for 304 Not Modified." },
+          { "name": "If-Range", "in": "header", "schema": { "type": "string" }, "description": "Strong ETag guard for conditional byte-range requests." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full PDF stream",
+            "headers": {
+              "ETag": { "schema": { "type": "string" } },
+              "Cache-Control": { "schema": { "type": "string" } },
+              "Accept-Ranges": { "schema": { "type": "string", "const": "bytes" } },
+              "X-OIML-Rights": { "schema": { "type": "string" } },
+              "X-OIML-License": { "schema": { "type": "string" } },
+              "X-OIML-Distribution": { "schema": { "type": "string", "enum": ["public", "restricted"] } }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "206": { "description": "Partial PDF byte range" },
+          "304": { "description": "Not Modified (ETag matched)" },
+          "400": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "412": { "$ref": "#/components/responses/Error" },
+          "416": { "description": "Range Not Satisfiable" },
+          "503": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "head": {
+        "operationId": "headCertificatePdf",
+        "summary": "Inspect certificate PDF metadata and headers without downloading the body",
+        "parameters": [
+          { "name": "key", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "PDF metadata headers" },
+          "206": { "description": "Partial range metadata headers" },
+          "304": { "description": "Not Modified" },
+          "403": { "$ref": "#/components/responses/Error" },
           "404": { "$ref": "#/components/responses/Error" }
         }
       }
@@ -211,6 +272,42 @@
           }
         }
       },
+      "CertificateLinks": {
+        "type": "object",
+        "required": ["self", "pdf", "registerView", "cnml", "recommendation", "vocabulary"],
+        "properties": {
+          "self": { "type": "string" },
+          "pdf": { "type": ["string", "null"] },
+          "registerView": { "type": ["string", "null"] },
+          "cnml": {
+            "type": "object",
+            "required": ["verify", "status"],
+            "properties": {
+              "verify": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          },
+          "recommendation": {
+            "type": "object",
+            "required": ["id", "url"],
+            "properties": {
+              "id": { "type": "string" },
+              "url": { "type": "string" }
+            }
+          },
+          "vocabulary": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["term", "url"],
+              "properties": {
+                "term": { "type": "string" },
+                "url": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
       "CertificateDetail": {
         "allOf": [
           { "$ref": "#/components/schemas/CertificateSummary" },
@@ -223,7 +320,8 @@
               "document": { "type": ["object", "null"] },
               "provenance": { "type": ["object", "null"] },
               "reconciliationDetail": { "type": ["object", "null"] },
-              "digitalized": { "type": ["object", "null"] }
+              "digitalized": { "type": ["object", "null"] },
+              "links": { "$ref": "#/components/schemas/CertificateLinks" }
             }
           }
         ]

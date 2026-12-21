@@ -2,41 +2,76 @@
 //
 // Routes:
 //   GET  /healthz
-//   GET  /v1/certificates            (list, filter, facets; Accept: application/ld+json)
-//   GET  /v1/certificates/:id        (id or certificate number; JSON-LD)
+//   GET  /v1/certificates            (list, filter, facets; Accept: application/ld+json, text/turtle)
+//   GET  /v1/certificates/:id        (id or certificate number; JSON-LD, Turtle)
+//   GET  /pdfs/*                     (R2 PDF streaming; owner-gated by default)
 //   POST /mcp                        (JSON-RPC 2.0 MCP: tools/list, tools/call)
 //   OPTIONS *                        (CORS preflight)
 
-import { API_SCHEMA, detailJsonLd, listJsonLd, parseListQuery, wantsJsonLd } from './core.ts'
+import { API_SCHEMA, detailJsonLd, listJsonLd, parseListQuery } from './core.ts'
+import { buildCertificateLinks, type LinkOrigins } from './links.ts'
 import { handleMcpMessage } from './mcp.ts'
+import { handlePdfRequest, type PdfRightsMetadata, type R2Bucket } from './pdfs.ts'
 import { type CertificateStore, type D1Database, d1Store } from './store.ts'
+import { detailTurtle, listTurtle, negotiateFormat } from './turtle.ts'
 import openapi from '../openapi.json' with { type: 'json' }
 import mcpServerCard from '../mcp-server-card.json' with { type: 'json' }
 
 export interface Env {
   DB?: D1Database
   PUBLIC_ORIGIN?: string
+  PDFS?: R2Bucket
+  PDF_PUBLIC_ACCESS?: string
+  PDF_RIGHTS?: string
+  PDF_LICENSE?: string
+  CNML_ORIGIN?: string
+  PUBLICATIONS_ORIGIN?: string
+  VOCAB_ORIGIN?: string
 }
 
 export interface DispatchOptions {
   origin?: string
+  pdfs?: R2Bucket
+  pdfPublicAccess?: boolean
+  pdfRights?: Partial<PdfRightsMetadata>
+  cnmlOrigin?: string
+  publicationsOrigin?: string
+  vocabOrigin?: string
 }
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version',
+  'Access-Control-Expose-Headers':
+    'ETag, Content-Range, Accept-Ranges, Content-Length, X-OIML-Rights, X-OIML-License, X-OIML-Distribution, X-Content-Type-Options',
 }
 
 function json(
   data: unknown,
   status = 200,
   headers: Record<string, string> = {},
+  headOnly = false,
 ): Response {
-  return new Response(JSON.stringify(data) + '\n', {
+  return new Response(headOnly ? null : JSON.stringify(data) + '\n', {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      ...CORS_HEADERS,
+      ...headers,
+    },
+  })
+}
+
+function text(
+  body: string,
+  status = 200,
+  headers: Record<string, string> = {},
+  headOnly = false,
+): Response {
+  return new Response(headOnly ? null : body, {
+    status,
+    headers: {
       ...CORS_HEADERS,
       ...headers,
     },
@@ -58,25 +93,33 @@ export async function dispatch(
 ): Promise<Response> {
   const url = new URL(request.url)
   const origin = (options.origin ?? url.origin).replace(/\/+$/, '')
+  const linkOrigins: LinkOrigins = {
+    origin,
+    cnmlOrigin: options.cnmlOrigin,
+    publicationsOrigin: options.publicationsOrigin,
+    vocabOrigin: options.vocabOrigin,
+  }
   const method = request.method.toUpperCase()
 
   if (method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS })
   }
 
+  const headOnly = method === 'HEAD'
+
   try {
     if (url.pathname === '/openapi.json') {
       if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
-      return json(openapi, 200, { 'Cache-Control': 'public, max-age=300' })
+      return json(openapi, 200, { 'Cache-Control': 'public, max-age=300' }, headOnly)
     }
 
     if (url.pathname === '/.well-known/mcp') {
       if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
-      return json(mcpServerCard, 200, { 'Cache-Control': 'public, max-age=300' })
+      return json(mcpServerCard, 200, { 'Cache-Control': 'public, max-age=300' }, headOnly)
     }
 
     if (url.pathname === '/healthz') {
-      if (method !== 'GET') return methodNotAllowed('GET')
+      if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
       try {
         const health = await store.health()
         return json(
@@ -88,31 +131,40 @@ export async function dispatch(
           },
           health.ok ? 200 : 503,
           { 'Cache-Control': 'no-store' },
+          headOnly,
         )
       } catch {
         return json(
           { status: 'error', service: 'oiml-certificates', schema: API_SCHEMA, error: 'store_unavailable' },
           503,
           { 'Cache-Control': 'no-store' },
+          headOnly,
         )
       }
     }
 
     if (url.pathname === '/v1/certificates') {
-      if (method !== 'GET') return methodNotAllowed('GET')
+      if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
       const parsed = parseListQuery(url.searchParams)
-      if (!parsed.ok) return json({ schema: API_SCHEMA, error: parsed.error }, 400)
+      if (!parsed.ok) return json({ schema: API_SCHEMA, error: parsed.error }, 400, {}, headOnly)
 
       const result = await store.list(parsed.filters)
       const headers = {
         Vary: 'Accept',
         'Cache-Control': 'public, max-age=300',
       }
-      if (wantsJsonLd(request.headers.get('accept'))) {
-        return json(listJsonLd(result, origin), 200, {
+      const format = negotiateFormat(request.headers.get('accept'))
+      if (format === 'turtle') {
+        return text(listTurtle(result, origin, linkOrigins), 200, {
+          ...headers,
+          'Content-Type': 'text/turtle; charset=utf-8',
+        }, headOnly)
+      }
+      if (format === 'jsonld') {
+        return json(listJsonLd(result, origin, linkOrigins), 200, {
           ...headers,
           'Content-Type': 'application/ld+json; charset=utf-8',
-        })
+        }, headOnly)
       }
       return json(
         {
@@ -125,33 +177,61 @@ export async function dispatch(
         },
         200,
         headers,
+        headOnly,
       )
     }
 
     const detailMatch = /^\/v1\/certificates\/([^/]+)$/.exec(url.pathname)
     if (detailMatch) {
-      if (method !== 'GET') return methodNotAllowed('GET')
+      if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
       let idOrNum: string
       try {
         idOrNum = decodeURIComponent(detailMatch[1]!)
       } catch {
-        return json({ schema: API_SCHEMA, error: 'invalid_id' }, 400)
+        return json({ schema: API_SCHEMA, error: 'invalid_id' }, 400, {}, headOnly)
       }
       const detail = await store.get(idOrNum)
       if (!detail) {
-        return json({ schema: API_SCHEMA, error: 'not_found', id: idOrNum }, 404)
+        return json({ schema: API_SCHEMA, error: 'not_found', id: idOrNum }, 404, {}, headOnly)
       }
       const headers = {
         Vary: 'Accept',
         'Cache-Control': 'public, max-age=300',
       }
-      if (wantsJsonLd(request.headers.get('accept'))) {
-        return json(detailJsonLd(detail, origin), 200, {
+      const format = negotiateFormat(request.headers.get('accept'))
+      if (format === 'turtle') {
+        return text(detailTurtle(detail, origin, linkOrigins), 200, {
+          ...headers,
+          'Content-Type': 'text/turtle; charset=utf-8',
+        }, headOnly)
+      }
+      if (format === 'jsonld') {
+        return json(detailJsonLd(detail, origin, linkOrigins), 200, {
           ...headers,
           'Content-Type': 'application/ld+json; charset=utf-8',
-        })
+        }, headOnly)
       }
-      return json({ schema: API_SCHEMA, certificate: detail }, 200, headers)
+      return json(
+        {
+          schema: API_SCHEMA,
+          certificate: {
+            ...detail,
+            links: buildCertificateLinks(detail, linkOrigins),
+          },
+        },
+        200,
+        headers,
+        headOnly,
+      )
+    }
+
+    if (url.pathname === '/pdfs' || url.pathname.startsWith('/pdfs/')) {
+      return handlePdfRequest(request, {
+        bucket: options.pdfs,
+        publicAccess: options.pdfPublicAccess,
+        rights: options.pdfRights,
+        corsHeaders: CORS_HEADERS,
+      })
     }
 
     if (url.pathname === '/mcp') {
@@ -201,6 +281,20 @@ export default {
     if (request.method.toUpperCase() === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS })
     }
+    const pdfRights: Partial<PdfRightsMetadata> = {}
+    if (env.PDF_RIGHTS) pdfRights.rights = env.PDF_RIGHTS
+    if (env.PDF_LICENSE) pdfRights.license = env.PDF_LICENSE
+    const pdfPublicAccess = env.PDF_PUBLIC_ACCESS === 'true'
+
+    const pathname = new URL(request.url).pathname
+    if (pathname === '/pdfs' || pathname.startsWith('/pdfs/')) {
+      return handlePdfRequest(request, {
+        bucket: env.PDFS,
+        publicAccess: pdfPublicAccess,
+        rights: pdfRights,
+        corsHeaders: CORS_HEADERS,
+      })
+    }
     if (!env.DB) {
       return json(
         {
@@ -211,6 +305,14 @@ export default {
         503,
       )
     }
-    return dispatch(request, d1Store(env.DB), { origin: env.PUBLIC_ORIGIN })
+    return dispatch(request, d1Store(env.DB), {
+      origin: env.PUBLIC_ORIGIN,
+      pdfs: env.PDFS,
+      pdfPublicAccess,
+      pdfRights,
+      cnmlOrigin: env.CNML_ORIGIN,
+      publicationsOrigin: env.PUBLICATIONS_ORIGIN,
+      vocabOrigin: env.VOCAB_ORIGIN,
+    })
   },
 }

@@ -42,12 +42,16 @@ test('openapi.json is an OpenAPI 3.1 document covering every worker route', () =
     '/healthz',
     '/v1/certificates',
     '/v1/certificates/{id}',
+    '/pdfs/{key}',
     '/mcp',
     '/openapi.json',
     '/.well-known/mcp',
   ]) {
     assert.ok(paths.includes(path), `missing path ${path}`)
   }
+  assert.ok('text/turtle' in openapi.paths['/v1/certificates'].get.responses['200'].content)
+  assert.ok('text/turtle' in openapi.paths['/v1/certificates/{id}'].get.responses['200'].content)
+  assert.ok('Vary' in openapi.paths['/v1/certificates/{id}'].get.responses['200'].headers)
   for (const ref of collectRefs(openapi)) {
     assert.ok(ref.startsWith('#/'), `unexpected external $ref ${ref}`)
     assert.ok(resolvePointer(openapi, ref) !== undefined, `unresolved $ref ${ref}`)
