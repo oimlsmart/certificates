@@ -375,10 +375,10 @@ test('schema.sql defines the certificates, digitalized and FTS tables', () => {
   assert.ok(schema.includes('tokenize = \'unicode61 remove_diacritics 2\''))
 })
 
-test('wrangler.toml uses placeholders for the D1 binding', () => {
+test('wrangler.toml configures the D1 binding', () => {
   const toml = readFileSync(fileURLToPath(new URL('../wrangler.toml', import.meta.url)), 'utf8')
   assert.ok(toml.includes('main = "src/index.ts"'))
   assert.ok(toml.includes('binding = "DB"'))
-  assert.ok(toml.includes('database_id = "REPLACE_WITH_D1_DATABASE_ID"'))
-  assert.ok(!/database_id = "[0-9a-f-]{20,}"/.test(toml))
+  assert.ok(toml.includes('database_name = "certificates"'))
+  assert.ok(/database_id = "[0-9a-f-]{36}"/.test(toml))
 })

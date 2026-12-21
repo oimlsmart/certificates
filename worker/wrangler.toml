@@ -25,12 +25,12 @@ PDF_PUBLIC_ACCESS = "false"
 [[d1_databases]]
 binding = "DB"
 database_name = "certificates"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "1c59292d-5dca-4604-8469-78de47a15b39"
 
-# R2 bucket for the OIML-CS PDF corpus (uncomment after `wrangler r2 bucket create certificates-pdfs`):
-# [[r2_buckets]]
-# binding = "PDFS"
-# bucket_name = "certificates-pdfs"
+# R2 bucket for the OIML-CS PDF corpus:
+[[r2_buckets]]
+binding = "PDFS"
+bucket_name = "certificates-pdfs"
 
 # Deploy-time placeholder; requires the certificates.oimlsmart.org zone/route:
 # routes = [
