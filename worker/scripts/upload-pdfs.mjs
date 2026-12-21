@@ -192,31 +192,44 @@ export function buildUploadManifest(dataDir, options = {}) {
   }
 }
 
-function uploadWithWrangler(bucket, entry, overrides = {}) {
+export function buildWranglerPutArgs(bucket, entry, options = {}) {
   const objectTarget = `${bucket}/${entry.key}`
-  const customMetadata = {
-    sha256: entry.sha256,
-  }
-  // Only pin per-object rights/license/distribution when explicitly passed on the CLI
-  // so Worker-level PDF_PUBLIC_ACCESS, PDF_RIGHTS, and PDF_LICENSE control serving by default.
-  if (overrides.rights !== undefined) customMetadata.rights = overrides.rights
-  if (overrides.license !== undefined) customMetadata.license = overrides.license
-  if (overrides.distribution !== undefined) customMetadata.distribution = overrides.distribution
-  const metadataArgs = [
+  return [
     'r2',
     'object',
     'put',
     objectTarget,
+    options.local ? '--local' : '--remote',
     '--file',
     entry.sourcePath,
     '--content-type',
     entry.contentType,
     '--cache-control',
     'public, max-age=86400, immutable',
-    '--custom-metadata',
-    JSON.stringify(customMetadata),
   ]
-  execFileSync('wrangler', metadataArgs, { stdio: 'inherit' })
+}
+
+let cachedWrangler = null
+function resolveWranglerCommand() {
+  if (cachedWrangler) return cachedWrangler
+  const explicit = process.env.WRANGLER_BIN
+  if (explicit) {
+    cachedWrangler = { cmd: explicit, prefixArgs: [] }
+    return cachedWrangler
+  }
+  try {
+    execFileSync('wrangler', ['--version'], { stdio: 'ignore' })
+    cachedWrangler = { cmd: 'wrangler', prefixArgs: [] }
+  } catch {
+    cachedWrangler = { cmd: 'npx', prefixArgs: ['--yes', 'wrangler'] }
+  }
+  return cachedWrangler
+}
+
+function uploadWithWrangler(bucket, entry, options = {}) {
+  const { cmd, prefixArgs } = resolveWranglerCommand()
+  const putArgs = buildWranglerPutArgs(bucket, entry, options)
+  execFileSync(cmd, [...prefixArgs, ...putArgs], { stdio: 'inherit' })
 }
 
 export function main(argv = process.argv.slice(2)) {
@@ -244,11 +257,7 @@ export function main(argv = process.argv.slice(2)) {
 
   if (args.upload) {
     for (const entry of manifest.entries) {
-      uploadWithWrangler(args.bucket, entry, {
-        rights: args.rights,
-        license: args.license,
-        distribution: args.distribution,
-      })
+      uploadWithWrangler(args.bucket, entry)
     }
     process.stdout.write(
       `Uploaded ${manifest.count} PDF(s) to R2 bucket ${args.bucket}; manifest written to ${manifestPath}\n`,

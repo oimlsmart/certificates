@@ -13,6 +13,7 @@ import {
 import { memoryStore } from '../src/store.ts'
 import {
   buildUploadManifest,
+  buildWranglerPutArgs,
   collectPdfEntries,
   main as uploadMain,
   parseUploadArgs,
@@ -380,6 +381,11 @@ test('upload-pdfs.mjs generates deterministic manifest and supports --dry-run wi
     const written = JSON.parse(readFileSync(manifestPath, 'utf8'))
     assert.deepEqual(written, buildUploadManifest(dir))
     assert.equal(written.count, 3)
+
+    const putArgs = buildWranglerPutArgs('certificates-pdfs', entries[0]!)
+    assert.ok(putArgs.includes('--remote'))
+    assert.ok(!putArgs.includes('--custom-metadata'))
+    assert.equal(putArgs[3], 'certificates-pdfs/certificates/R60/2000/a.pdf')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
