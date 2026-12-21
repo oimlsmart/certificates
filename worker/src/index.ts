@@ -86,12 +86,21 @@ function methodNotAllowed(allow: string): Response {
   )
 }
 
+function stripFrontDoorPrefix(pathname: string): string {
+  if (pathname === '/certificates') return '/'
+  if (pathname.startsWith('/certificates/')) {
+    return pathname.slice('/certificates'.length)
+  }
+  return pathname
+}
+
 export async function dispatch(
   request: Request,
   store: CertificateStore,
   options: DispatchOptions = {},
 ): Promise<Response> {
   const url = new URL(request.url)
+  const pathname = stripFrontDoorPrefix(url.pathname)
   const origin = (options.origin ?? url.origin).replace(/\/+$/, '')
   const linkOrigins: LinkOrigins = {
     origin,
@@ -108,17 +117,29 @@ export async function dispatch(
   const headOnly = method === 'HEAD'
 
   try {
-    if (url.pathname === '/openapi.json') {
+    if (pathname === '/api/certificates.json') {
+      if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
+      return new Response(null, {
+        status: 301,
+        headers: {
+          Location: `${origin}/v1/certificates`,
+          'Cache-Control': 'public, max-age=86400',
+          ...CORS_HEADERS,
+        },
+      })
+    }
+
+    if (pathname === '/openapi.json') {
       if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
       return json(openapi, 200, { 'Cache-Control': 'public, max-age=300' }, headOnly)
     }
 
-    if (url.pathname === '/.well-known/mcp') {
+    if (pathname === '/.well-known/mcp') {
       if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
       return json(mcpServerCard, 200, { 'Cache-Control': 'public, max-age=300' }, headOnly)
     }
 
-    if (url.pathname === '/healthz') {
+    if (pathname === '/healthz') {
       if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
       try {
         const health = await store.health()
@@ -143,7 +164,7 @@ export async function dispatch(
       }
     }
 
-    if (url.pathname === '/v1/certificates') {
+    if (pathname === '/v1/certificates') {
       if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
       const parsed = parseListQuery(url.searchParams)
       if (!parsed.ok) return json({ schema: API_SCHEMA, error: parsed.error }, 400, {}, headOnly)
@@ -181,7 +202,7 @@ export async function dispatch(
       )
     }
 
-    const detailMatch = /^\/v1\/certificates\/([^/]+)$/.exec(url.pathname)
+    const detailMatch = /^\/v1\/certificates\/([^/]+)$/.exec(pathname)
     if (detailMatch) {
       if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed('GET, HEAD')
       let idOrNum: string
@@ -225,8 +246,12 @@ export async function dispatch(
       )
     }
 
-    if (url.pathname === '/pdfs' || url.pathname.startsWith('/pdfs/')) {
-      return handlePdfRequest(request, {
+    if (pathname === '/pdfs' || pathname.startsWith('/pdfs/')) {
+      const pdfReq =
+        pathname === url.pathname
+          ? request
+          : new Request(new URL(pathname + url.search, url.origin), request)
+      return handlePdfRequest(pdfReq, {
         bucket: options.pdfs,
         publicAccess: options.pdfPublicAccess,
         rights: options.pdfRights,
@@ -234,7 +259,7 @@ export async function dispatch(
       })
     }
 
-    if (url.pathname === '/mcp') {
+    if (pathname === '/mcp') {
       if (method !== 'POST') return methodNotAllowed('POST')
       let body: unknown
       try {
@@ -286,9 +311,14 @@ export default {
     if (env.PDF_LICENSE) pdfRights.license = env.PDF_LICENSE
     const pdfPublicAccess = env.PDF_PUBLIC_ACCESS === 'true'
 
-    const pathname = new URL(request.url).pathname
+    const rawUrl = new URL(request.url)
+    const pathname = stripFrontDoorPrefix(rawUrl.pathname)
     if (pathname === '/pdfs' || pathname.startsWith('/pdfs/')) {
-      return handlePdfRequest(request, {
+      const pdfReq =
+        pathname === rawUrl.pathname
+          ? request
+          : new Request(new URL(pathname + rawUrl.search, rawUrl.origin), request)
+      return handlePdfRequest(pdfReq, {
         bucket: env.PDFS,
         publicAccess: pdfPublicAccess,
         rights: pdfRights,

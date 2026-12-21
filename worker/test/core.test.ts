@@ -277,7 +277,7 @@ test('JSON-LD nodes carry schema.org context and certificate fields', () => {
   assert.equal(detailNode['@context'], 'https://schema.org')
   assert.deepEqual(detailNode.sameAs, [
     'https://www.oiml.org/en/oiml-cs/certificat_view?certificate=R060/2000-GB1-2005.02%20Rev.%201',
-    'https://cnml.oimlsmart.org/verify?certificate=R060%2F2000-GB1-2005.02%20Rev.%201',
+    'https://oimlsmart.org/cnml/verify/?certificate=R060%2F2000-GB1-2005.02%20Rev.%201',
   ])
   assert.equal(
     detailNode.isBasedOn,

@@ -7,6 +7,20 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 routes = [
   { pattern = "certificates.oimlsmart.org", custom_domain = true },
+  { pattern = "oimlsmart.org/certificates/v1/*", zone_name = "oimlsmart.org" },
+  { pattern = "oimlsmart.org/certificates/pdfs/*", zone_name = "oimlsmart.org" },
+  { pattern = "oimlsmart.org/certificates/mcp", zone_name = "oimlsmart.org" },
+  { pattern = "oimlsmart.org/certificates/healthz", zone_name = "oimlsmart.org" },
+  { pattern = "oimlsmart.org/certificates/openapi.json", zone_name = "oimlsmart.org" },
+  { pattern = "oimlsmart.org/certificates/.well-known/mcp", zone_name = "oimlsmart.org" },
+  { pattern = "oimlsmart.org/certificates/api/certificates.json", zone_name = "oimlsmart.org" },
+  { pattern = "www.oimlsmart.org/certificates/v1/*", zone_name = "oimlsmart.org" },
+  { pattern = "www.oimlsmart.org/certificates/pdfs/*", zone_name = "oimlsmart.org" },
+  { pattern = "www.oimlsmart.org/certificates/mcp", zone_name = "oimlsmart.org" },
+  { pattern = "www.oimlsmart.org/certificates/healthz", zone_name = "oimlsmart.org" },
+  { pattern = "www.oimlsmart.org/certificates/openapi.json", zone_name = "oimlsmart.org" },
+  { pattern = "www.oimlsmart.org/certificates/.well-known/mcp", zone_name = "oimlsmart.org" },
+  { pattern = "www.oimlsmart.org/certificates/api/certificates.json", zone_name = "oimlsmart.org" },
 ]
 
 [vars]
