@@ -5,7 +5,7 @@ import {
 } from './core.ts'
 
 export const DEFAULT_ORIGIN = 'https://certificates.oimlsmart.org'
-export const DEFAULT_CNML_ORIGIN = 'https://cnml.oimlsmart.org'
+export const DEFAULT_CNML_ORIGIN = 'https://oimlsmart.org/cnml'
 export const DEFAULT_PUBLICATIONS_ORIGIN = 'https://oimlsmart.org/publications'
 export const DEFAULT_VOCAB_ORIGIN = 'https://oimlsmart.org/vocab'
 
@@ -73,8 +73,8 @@ export function buildCertificateLinks(
 
   const encodedNum = encodeURIComponent(cert.num)
   const cnml = {
-    verify: `${resolved.cnmlOrigin}/verify?certificate=${encodedNum}`,
-    status: `${resolved.cnmlOrigin}/v1/status?certificate=${encodedNum}`,
+    verify: `${resolved.cnmlOrigin}/verify/?certificate=${encodedNum}`,
+    status: `${resolved.cnmlOrigin}/api/status/${encodedNum}.json`,
   }
 
   const recId = normalizeRecommendation(cert.recommendation) ?? cert.recommendation

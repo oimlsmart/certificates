@@ -218,7 +218,7 @@ test('GET /v1/certificates/:id negotiates JSON-LD', async () => {
   assert.equal(payload.identifier, 'R060/2000-GB1-2005.02 Rev. 1')
   assert.deepEqual(payload.sameAs, [
     'https://www.oiml.org/en/oiml-cs/certificat_view?certificate=R060/2000-GB1-2005.02%20Rev.%201',
-    'https://cnml.oimlsmart.org/verify?certificate=R060%2F2000-GB1-2005.02%20Rev.%201',
+    'https://oimlsmart.org/cnml/verify/?certificate=R060%2F2000-GB1-2005.02%20Rev.%201',
   ])
   assert.equal(
     payload.isBasedOn,
@@ -252,6 +252,20 @@ test('unknown paths and wrong methods return JSON errors', async () => {
     assert.equal(headRes.status, 200, `HEAD ${path} should return 200`)
     assert.equal(await headRes.text(), '')
   }
+
+  // Front-door /certificates/* prefix routes to the same endpoints
+  const prefixedHealth = await call('/certificates/healthz')
+  assert.equal(prefixedHealth.status, 200)
+  assert.equal((await body(prefixedHealth)).status, 'ok')
+
+  const prefixedList = await call('/certificates/v1/certificates?limit=1')
+  assert.equal(prefixedList.status, 200)
+  assert.equal((await body(prefixedList)).certificates.length, 1)
+
+  // Retired static JSON snapshot redirects 301 to /v1/certificates
+  const legacyJson = await call('/certificates/api/certificates.json')
+  assert.equal(legacyJson.status, 301)
+  assert.equal(legacyJson.headers.get('location'), `${ORIGIN}/v1/certificates`)
 
   const getMcp = await call('/mcp')
   assert.equal(getMcp.status, 405)
