@@ -1,0 +1,85 @@
+name: Deploy Certificates Worker
+
+# Cloudflare Worker deploy for the OIML-CS certificates API + MCP service.
+# Runs worker tests as a gate, then skips deploy cleanly with a notice when
+# Cloudflare secrets are absent or worker/wrangler.toml still has the
+# placeholder D1 database_id.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - '.github/workflows/deploy-worker.yml'
+  workflow_dispatch:
+    inputs:
+      run_smoke_check:
+        description: 'Run post-deploy live verification script'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-worker
+  cancel-in-progress: true
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Run Worker tests
+        run: npm run test:worker
+
+      - name: Check deployment prerequisites
+        id: check
+        env:
+          CF_CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          if [ "$CF_CONFIGURED" != "true" ]; then
+            echo "::notice::Cloudflare Worker deploy SKIPPED: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secrets are not configured."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if grep -q "REPLACE_WITH_D1_DATABASE_ID" worker/wrangler.toml; then
+            echo "::notice::Cloudflare Worker deploy SKIPPED: worker/wrangler.toml still contains placeholder REPLACE_WITH_D1_DATABASE_ID."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy Worker to Cloudflare
+        id: deploy
+        if: steps.check.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: deploy
+
+      - name: Post-deploy live verification
+        if: steps.check.outputs.ready == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_smoke_check)
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
+        run: |
+          if grep -Eq '^[[:space:]]*\{[[:space:]]*pattern[[:space:]]*=[[:space:]]*"certificates\.oimlsmart\.org"' worker/wrangler.toml; then
+            TARGET_ORIGIN="https://certificates.oimlsmart.org"
+          elif [ -n "$DEPLOYMENT_URL" ]; then
+            TARGET_ORIGIN="$DEPLOYMENT_URL"
+          else
+            echo "::notice::Skipping live verification: custom domain route is commented out and deployment-url output was empty."
+            exit 0
+          fi
+          node worker/scripts/verify-service.mjs --origin "$TARGET_ORIGIN"

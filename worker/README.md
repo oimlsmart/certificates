@@ -1,9 +1,9 @@
 # Certificates Worker (OIML-CS corpus API + MCP)
 
-The non-deployment slice of TODO F2.1: a self-contained Cloudflare Worker
-fetch handler over `certificates-data`, with a D1 schema, an ingest script,
-JSON-LD content negotiation, and an MCP tools endpoint. It is not wired into
-CI or deployed; owner-gated deployment steps are listed at the bottom.
+A self-contained Cloudflare Worker fetch handler over `certificates-data`,
+with a D1 schema, R2 PDF streaming, an ingest script, JSON / JSON-LD / Turtle
+content negotiation, CNML & Recommendation/vocabulary cross-links, an MCP
+tools endpoint, CI/CD workflows, and a live verification CLI.
 
 Nothing here adds npm dependencies and nothing here needs network access
 except the optional `wrangler` commands that upload to Cloudflare.
@@ -19,6 +19,11 @@ except the optional `wrangler` commands that upload to Cloudflare.
 - `schema.sql` — D1 tables, indexes, and the `certificates_fts` FTS5 table.
 - `scripts/ingest.mjs` — reads `certificates-data` and emits D1 SQL + worker
   JSONL. No credentials required.
+- `scripts/upload-pdfs.mjs` — builds the R2 PDF upload manifest and uploads
+  raw PDFs to the `certificates-pdfs` R2 bucket.
+- `scripts/verify-service.mjs` — zero-dependency live verification CLI
+  (`npm run verify:worker`) exercising health, list/detail negotiation,
+  cross-links, MCP, and `/pdfs/*`.
 - `wrangler.toml` — placeholders only (`database_id` is a placeholder).
 - `test/` — `node:test` suites (`npm run test:worker` from the repo root).
 
@@ -90,9 +95,10 @@ pagination). Rows are ordered by certificate number (case-insensitive, then
 id). List rows never include the document JSON or the digitalized body.
 
 With `Accept: application/ld+json`, the response is a schema.org `ItemList`
-of `CreativeWork` nodes (`Vary: Accept`). Certificate numbers are **not
-unique** in the source register (23 duplicate values); `id` is the persistent
-identifier.
+of `CreativeWork` nodes (`Vary: Accept`). With `Accept: text/turtle`, the
+response is an RDF Turtle graph (`@prefix` declarations + triples).
+Certificate numbers are **not unique** in the source register (23 duplicate
+values); `id` is the persistent identifier.
 
 ### `GET /v1/certificates/:id`
 
@@ -122,11 +128,32 @@ resolve deterministically to the lowest id. Returns:
 }
 ```
 
-`document` and `digitalized` are `null` when absent. `Accept:
-application/ld+json` returns the `CreativeWork` node (with `sameAs` =
-register view and `isBasedOn` = source PDF in the data repo). Unknown id →
-404 `{"error":"not_found","id":"..."}`. All responses carry permissive CORS
-headers; `OPTIONS` returns 204.
+`document` and `digitalized` are `null` when absent. Content negotiation
+(`Vary: Accept`) supports:
+
+- `application/json` (default) — structured JSON with `registerView`,
+  CNML verification/status links, and Recommendation/vocabulary cross-links.
+- `application/ld+json` — schema.org `CreativeWork` node (`sameAs` =
+  register view, `isBasedOn` = source PDF, plus Recommendation, vocabulary,
+  and CNML verification/status cross-links).
+- `text/turtle` — RDF Turtle serialization of the certificate graph.
+
+Unknown id → 404 `{"error":"not_found","id":"..."}`. All responses carry
+permissive CORS headers; `OPTIONS` returns 204.
+
+### `GET /pdfs/*` (R2 PDF streaming)
+
+Streams raw certificate PDFs from the `certificates-pdfs` R2 bucket (`PDFS`
+binding) with `Content-Type: application/pdf`, `ETag`, `Cache-Control`,
+and `Accept-Ranges: bytes` (supporting HTTP `Range` / `206 Partial Content`
+requests).
+
+Distribution is controlled by the `PDF_PUBLIC_ACCESS` Worker variable:
+
+- When `PDF_PUBLIC_ACCESS` is enabled (`"true"`), `GET /pdfs/<key>` streams
+  the PDF from R2.
+- When `PDF_PUBLIC_ACCESS` is disabled (owner-gated default), `GET /pdfs/<key>`
+  returns `403` `{"error":"pdf_distribution_restricted"}`.
 
 ## MCP endpoint
 
@@ -219,13 +246,30 @@ Re-run ingest and the two data SQL steps to refresh. If a single upload is
 rejected for size, split `certificates.sql` on statement boundaries; each
 statement is independent inside the transaction.
 
-## Tests
+### Uploading PDFs to R2
+
+```sh
+cd worker
+# one-time, needs Cloudflare auth: creates the R2 bucket
+wrangler r2 bucket create certificates-pdfs
+
+# generate upload manifest (dry-run, no credentials required)
+node scripts/upload-pdfs.mjs --dry-run
+
+# upload PDFs to R2 (omitting --distribution lets PDF_PUBLIC_ACCESS control access)
+node scripts/upload-pdfs.mjs --upload --bucket certificates-pdfs
+```
+
+Set `PDF_PUBLIC_ACCESS = "true"` in `wrangler.toml` `[vars]` (or via Cloudflare
+dashboard Worker variables) only after the rights/distribution policy is
+approved. Optional `[vars]` overrides: `PDF_RIGHTS`, `PDF_LICENSE`,
+`CNML_ORIGIN`, `PUBLICATIONS_ORIGIN`, `VOCAB_ORIGIN`.
+
+## Tests & Live Verification
 
 ```sh
 npm run test:worker
-# equivalent to:
-node --test worker/test/core.test.ts worker/test/handler.test.ts \
-  worker/test/mcp.test.ts worker/test/ingest.test.ts worker/test/d1.test.ts
+# runs core, handler, mcp, ingest, d1, discovery, pdfs, rdf-links, and verify tests
 ```
 
 Requires Node 24 (native TypeScript type stripping; no flags, no new
@@ -233,14 +277,53 @@ dependencies). `d1.test.ts` loads the emitted SQL into in-memory SQLite via
 Node's built-in `node:sqlite` and exercises `d1Store` (filters, LIKE
 escaping, FTS5, detail); it skips itself where `node:sqlite` is unavailable.
 
-## Remaining/deployment gates (owner)
+Verify a live Worker (or local `wrangler dev`):
 
-- Create the D1 database and fill `database_id`; authenticate `wrangler`
-  (`CLOUDFLARE_API_TOKEN` / account) — nothing secret is stored here.
-- Configure the custom domain `certificates.oimlsmart.org` / zone route.
-- R2 for the 2.9 GB raw PDF corpus behind controlled download, and the
-  rights/PDF policy decision.
-- Incremental register pipeline (diff snapshots, alerts, provenance/check
-  timestamps), cross-links to Recommendations/CNML verification/vocab terms,
-  and retiring the static Pages build after parity.
-- CI wiring for worker tests/deploy (this commit only adds the npm script).
+```sh
+npm run verify:worker -- --origin https://certificates.oimlsmart.org
+# or against local wrangler dev:
+npm run verify:worker -- --origin http://127.0.0.1:8787
+# optional flags: --pdf-key <key> --json
+```
+
+`verify-service.mjs` checks `/healthz`, `/v1/certificates` (JSON, JSON-LD,
+Turtle), `/v1/certificates/:id` (JSON, JSON-LD, Turtle, cross-links),
+`/mcp` (`initialize`, `tools/list`, `tools/call`), and `/pdfs/*` (200/206
+headers or owner-gated 403 `pdf_distribution_restricted`).
+
+## CI/CD Workflows
+
+- `.github/workflows/ci.yml` — runs a dedicated `worker-test` job (`npm run
+  test:worker` on Node 24) without waiting for the Astro/corpus checkout.
+- `.github/workflows/deploy-worker.yml` — triggers on `push` to `main`
+  (`worker/**`, `.github/workflows/deploy-worker.yml`) and `workflow_dispatch`
+  (with `run_smoke_check`, default `true`). Runs `npm run test:worker` as a
+  gate, skips cleanly with a `::notice::` if `CLOUDFLARE_API_TOKEN` /
+  `CLOUDFLARE_ACCOUNT_ID` are unset or `worker/wrangler.toml` still contains
+  `REPLACE_WITH_D1_DATABASE_ID`, deploys via `cloudflare/wrangler-action@v3`,
+  and runs `verify-service.mjs` against `https://certificates.oimlsmart.org`.
+
+## Deployment & Static-Retirement Checklist (owner)
+
+1. **Provision Cloudflare resources**:
+   - Create D1 database (`wrangler d1 create certificates`) and set
+     `database_id` in `worker/wrangler.toml`.
+   - Create R2 bucket (`wrangler r2 bucket create certificates-pdfs`) and
+     upload raw PDFs (`node worker/scripts/upload-pdfs.mjs`).
+   - Apply `worker/schema.sql` and `worker/dist/certificates.sql` to remote D1.
+2. **Configure CI/CD secrets & routing**:
+   - Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
+   - Enable the `certificates.oimlsmart.org` custom domain / zone route in
+     `worker/wrangler.toml` and decide `PDF_PUBLIC_ACCESS` policy.
+3. **Verify parity before cutover**:
+   - Deploy via `.github/workflows/deploy-worker.yml` (or `wrangler deploy`).
+   - Confirm `npm run verify:worker -- --origin https://certificates.oimlsmart.org`
+     passes all checks.
+   - Verify front-door routing for `/v1/certificates`, `/mcp`, `/pdfs/*`,
+     `/.well-known/mcp`, and `/openapi.json`.
+4. **Retire static Pages / JSON build**:
+   - Once front-door cutover is verified and traffic is served by the Worker,
+     remove static certificate JSON generation / Pages deployment workflows
+     (`.github/workflows/deploy.yml`, `.github/workflows/deploy-cloudflare.yml`)
+     for retired routes and keep `certificates-data` + `ingest.mjs` as the
+     D1/R2 refresh pipeline.

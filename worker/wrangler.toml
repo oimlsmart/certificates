@@ -13,11 +13,24 @@ workers_dev = true
 
 [vars]
 PUBLIC_ORIGIN = "https://certificates.oimlsmart.org"
+# Owner-gated by default: set to "true" only when public PDF redistribution is authorized.
+PDF_PUBLIC_ACCESS = "false"
+# Optional overrides for rights/license headers and cross-link origins:
+# PDF_RIGHTS = "Copyright OIML / respective Issuing Authorities."
+# PDF_LICENSE = "Authorized Public Distribution (OIML-CS)"
+# CNML_ORIGIN = "https://cnml.oimlsmart.org"
+# PUBLICATIONS_ORIGIN = "https://oimlsmart.org/publications"
+# VOCAB_ORIGIN = "https://oimlsmart.org/vocab"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "certificates"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+# R2 bucket for the OIML-CS PDF corpus (uncomment after `wrangler r2 bucket create certificates-pdfs`):
+# [[r2_buckets]]
+# binding = "PDFS"
+# bucket_name = "certificates-pdfs"
 
 # Deploy-time placeholder; requires the certificates.oimlsmart.org zone/route:
 # routes = [

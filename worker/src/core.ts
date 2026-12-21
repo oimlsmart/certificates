@@ -3,6 +3,8 @@
 // No Cloudflare, Node, or network imports: the same module runs inside the
 // Worker bundle and under `node --test` (Node strips the TypeScript types).
 
+import { buildCertificateLinks, type LinkOrigins } from './links.ts'
+
 export const API_SCHEMA = 'oiml-certificates-api/2'
 export const DEFAULT_LIMIT = 50
 export const MAX_LIMIT = 500
@@ -431,30 +433,56 @@ export interface JsonLdNode {
 export function certificateJsonLd(
   cert: CertificateSummary | CertificateDetail,
   origin: string,
+  origins: LinkOrigins = {},
 ): JsonLdNode {
-  const apiUrl = `${origin}/v1/certificates/${cert.id}`
+  const links = buildCertificateLinks(cert, { ...origins, origin })
   const node: JsonLdNode = {
     '@type': 'CreativeWork',
-    '@id': apiUrl,
+    '@id': links.self,
     identifier: cert.num,
     name: cert.name ?? cert.num,
     genre: `OIML ${cert.recommendation} certificate`,
-    url: apiUrl,
+    url: links.self,
   }
   if (cert.year) node.dateCreated = cert.year
   if (cert.status) node.creativeWorkStatus = cert.status
   if (cert.applicant) node.creator = { '@type': 'Organization', name: cert.applicant }
   if (cert.issuer) node.publisher = { '@type': 'Organization', identifier: cert.issuer }
-  if ('registerView' in cert && cert.registerView) node.sameAs = cert.registerView
-  if ('digitalized' in cert && cert.digitalized?.sourcePdf) {
-    node.isBasedOn = `https://raw.githubusercontent.com/oimlsmart/certificates-data/main/${cert.digitalized.sourcePdf}`
+  const sameAsIris = [links.registerView, links.cnml.verify].filter(
+    (v): v is string => typeof v === 'string' && v.length > 0,
+  )
+  if (sameAsIris.length === 1) node.sameAs = sameAsIris[0]
+  else if (sameAsIris.length > 1) node.sameAs = sameAsIris
+  if (links.pdf) {
+    node.isBasedOn = links.pdf
+    node.encoding = {
+      '@type': 'MediaObject',
+      encodingFormat: 'application/pdf',
+      contentUrl: links.pdf,
+    }
   }
+  node.potentialAction = {
+    '@type': 'CheckAction',
+    name: 'Verify certificate in CNML',
+    target: links.cnml.verify,
+  }
+  node['oiml:cnmlVerify'] = links.cnml.verify
+  node['oiml:cnmlStatus'] = links.cnml.status
+  node['dcterms:conformsTo'] = {
+    '@id': links.recommendation.url,
+    identifier: links.recommendation.id,
+  }
+  node.about = links.vocabulary.map((term) => ({
+    '@id': term.url,
+    name: term.term,
+  }))
   return node
 }
 
 export function listJsonLd(
   result: { total: number; offset: number; certificates: CertificateSummary[] },
   origin: string,
+  origins: LinkOrigins = {},
 ): JsonLdNode {
   return {
     '@context': 'https://schema.org',
@@ -464,14 +492,18 @@ export function listJsonLd(
     itemListElement: result.certificates.map((cert, index) => ({
       '@type': 'ListItem',
       position: result.offset + index + 1,
-      item: certificateJsonLd(cert, origin),
+      item: certificateJsonLd(cert, origin, origins),
     })),
   }
 }
 
-export function detailJsonLd(detail: CertificateDetail, origin: string): JsonLdNode {
+export function detailJsonLd(
+  detail: CertificateDetail,
+  origin: string,
+  origins: LinkOrigins = {},
+): JsonLdNode {
   return {
     '@context': 'https://schema.org',
-    ...certificateJsonLd(detail, origin),
+    ...certificateJsonLd(detail, origin, origins),
   }
 }

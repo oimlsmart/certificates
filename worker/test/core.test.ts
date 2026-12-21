@@ -275,10 +275,13 @@ test('JSON-LD nodes carry schema.org context and certificate fields', () => {
 
   const detailNode = detailJsonLd(toDetail(row!), 'https://certificates.oimlsmart.org')
   assert.equal(detailNode['@context'], 'https://schema.org')
-  assert.equal(detailNode.sameAs, row!.registerView)
+  assert.deepEqual(detailNode.sameAs, [
+    'https://www.oiml.org/en/oiml-cs/certificat_view?certificate=R060/2000-GB1-2005.02%20Rev.%201',
+    'https://cnml.oimlsmart.org/verify?certificate=R060%2F2000-GB1-2005.02%20Rev.%201',
+  ])
   assert.equal(
     detailNode.isBasedOn,
-    'https://raw.githubusercontent.com/oimlsmart/certificates-data/main/certificates/R60/2000/doc-1.pdf',
+    'https://certificates.oimlsmart.org/pdfs/certificates/R60/2000/r060-2000-gb1-2005-02-rev1.pdf',
   )
 
   const list = listJsonLd(
