@@ -95,6 +95,24 @@ export async function verifyService({
     }
   }
 
+  // 1b. GET / (custom domain serves the certificates site, not API JSON)
+  {
+    const { response, error } = await safeFetch(fetchImpl, `${base}/`)
+    if (error) {
+      checks.push({ name: 'site_root', ok: false, status: null, detail: error })
+    } else {
+      const text = await response.text()
+      const ctOk = headerIncludes(response, 'content-type', 'text/html')
+      const htmlOk = /<html/i.test(text)
+      checks.push({
+        name: 'site_root',
+        ok: response.status === 200 && ctOk && htmlOk,
+        status: response.status,
+        detail: response.status === 200 && ctOk && htmlOk ? 'HTML site root' : `status=${response.status}, ct=${response.headers.get('content-type')}`,
+      })
+    }
+  }
+
   // 2. GET /v1/certificates?limit=3
   let sampleId = null
   {
@@ -156,7 +174,7 @@ export async function verifyService({
   let detailCert = null
   let detailLinks = null
   if (sampleId == null) {
-    for (const name of ['detail_json', 'detail_jsonld', 'detail_turtle', 'cnml_status_link']) {
+    for (const name of ['detail_json', 'detail_jsonld', 'detail_turtle', 'cnml_status_link', 'cross_links']) {
       checks.push({ name, ok: false, status: null, detail: 'skipped: no certificate id from list' })
     }
   } else {
@@ -245,6 +263,32 @@ export async function verifyService({
             detail: ok ? `status=${data.status}` : jsonErr || `status=${response.status}, body=${JSON.stringify(data)}`,
           })
         }
+      }
+    }
+
+    // 5e. Recommendation and vocabulary cross-links resolve
+    {
+      const urls = []
+      if (detailLinks?.recommendation?.url) urls.push(detailLinks.recommendation.url)
+      if (Array.isArray(detailLinks?.vocabulary)) {
+        for (const item of detailLinks.vocabulary) if (item?.url) urls.push(item.url)
+      }
+      if (urls.length === 0) {
+        checks.push({ name: 'cross_links', ok: false, status: null, detail: 'skipped: no recommendation/vocabulary links' })
+      } else {
+        const failures = []
+        for (const target of urls) {
+          const { response, error } = await safeFetch(fetchImpl, target)
+          if (error || !response || response.status !== 200) {
+            failures.push(`${target}${error ? ' ' + error : ' HTTP ' + response.status}`)
+          }
+        }
+        checks.push({
+          name: 'cross_links',
+          ok: failures.length === 0,
+          status: failures.length ? null : 200,
+          detail: failures.length ? failures.slice(0, 3).join('; ') : `${urls.length} links ok`,
+        })
       }
     }
   }
