@@ -27,6 +27,7 @@ export interface Env {
   CNML_ORIGIN?: string
   PUBLICATIONS_ORIGIN?: string
   VOCAB_ORIGIN?: string
+  PAGES_ORIGIN?: string
 }
 
 export interface DispatchOptions {
@@ -37,6 +38,7 @@ export interface DispatchOptions {
   cnmlOrigin?: string
   publicationsOrigin?: string
   vocabOrigin?: string
+  pagesOrigin?: string
 }
 
 const CORS_HEADERS: Record<string, string> = {
@@ -294,6 +296,30 @@ export async function dispatch(
       return json(response, 200, { 'Cache-Control': 'no-store' })
     }
 
+    if ((method === 'GET' || method === 'HEAD') && options.pagesOrigin) {
+      const first = pathname.split('/').filter(Boolean)[0] ?? ''
+      const apiFirst = ['v1', 'pdfs', 'mcp', 'healthz', 'api', 'openapi.json', '.well-known']
+      if (!apiFirst.includes(first)) {
+        const upstreamUrl = new URL(`${pathname}${url.search}`, options.pagesOrigin)
+        const headers = new Headers()
+        const accept = request.headers.get('accept')
+        if (accept) headers.set('accept', accept)
+        const upstream = await fetch(upstreamUrl.toString(), {
+          method: method === 'HEAD' ? 'HEAD' : 'GET',
+          headers,
+          redirect: 'manual',
+        })
+        const outHeaders = new Headers(upstream.headers)
+        outHeaders.delete('content-encoding')
+        outHeaders.delete('content-length')
+        return new Response(method === 'HEAD' ? null : upstream.body, {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          headers: outHeaders,
+        })
+      }
+    }
+
     return json({ schema: API_SCHEMA, error: 'not_found' }, 404)
   } catch (error) {
     console.error('certificates worker error:', error)
@@ -343,6 +369,7 @@ export default {
       cnmlOrigin: env.CNML_ORIGIN,
       publicationsOrigin: env.PUBLICATIONS_ORIGIN,
       vocabOrigin: env.VOCAB_ORIGIN,
+      pagesOrigin: env.PAGES_ORIGIN,
     })
   },
 }

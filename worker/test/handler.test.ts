@@ -309,3 +309,32 @@ test('default fetch handler requires the D1 binding', async () => {
   const payload = await body(response)
   assert.equal(payload.error, 'database_unavailable')
 })
+
+test('custom domain root falls back to the static site while API routes remain worker', async () => {
+  const original = globalThis.fetch
+  const calls: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    calls.push(String(input))
+    return new Response('<html><title>Certificates</title></html>', { status: 200, headers: { 'content-type': 'text/html' } })
+  }) as typeof fetch
+  try {
+    const store = memoryStore(sampleRows())
+    const res = await dispatch(
+      new Request('https://certificates.oimlsmart.org/'),
+      store,
+      { origin: 'https://certificates.oimlsmart.org', pagesOrigin: 'https://certificates-3zu.pages.dev' },
+    )
+    assert.equal(res.status, 200)
+    assert.match(res.headers.get('content-type') || '', /text\/html/)
+    assert.equal(calls[0], 'https://certificates-3zu.pages.dev/')
+    const missingApi = await dispatch(
+      new Request('https://certificates.oimlsmart.org/v1/nope'),
+      store,
+      { pagesOrigin: 'https://certificates-3zu.pages.dev' },
+    )
+    assert.equal(missingApi.status, 404)
+    assert.equal((await missingApi.json()).schema, 'oiml-certificates-api/2')
+  } finally {
+    globalThis.fetch = original
+  }
+})

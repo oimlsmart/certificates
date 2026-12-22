@@ -25,6 +25,7 @@ routes = [
 
 [vars]
 PUBLIC_ORIGIN = "https://certificates.oimlsmart.org"
+PAGES_ORIGIN = "https://certificates-3zu.pages.dev"
 PDF_PUBLIC_ACCESS = "true"
 # Optional overrides for rights/license headers and cross-link origins:
 # PDF_RIGHTS = "Copyright OIML / respective Issuing Authorities."
