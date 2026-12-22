@@ -154,8 +154,9 @@ export async function verifyService({
 
   // 5. GET /v1/certificates/:id (JSON + JSON-LD + Turtle + cross-links)
   let detailCert = null
+  let detailLinks = null
   if (sampleId == null) {
-    for (const name of ['detail_json', 'detail_jsonld', 'detail_turtle']) {
+    for (const name of ['detail_json', 'detail_jsonld', 'detail_turtle', 'cnml_status_link']) {
       checks.push({ name, ok: false, status: null, detail: 'skipped: no certificate id from list' })
     }
   } else {
@@ -171,6 +172,7 @@ export async function verifyService({
         const { data, error: jsonErr } = await readJson(response)
         const cert = data?.certificate
         if (cert) detailCert = cert
+        if (cert?.links) detailLinks = cert.links
         const hasLinks = Boolean(
           cert?.registerView || cert?.links || cert?.sameAs || cert?.recommendationUrl,
         )
@@ -221,6 +223,28 @@ export async function verifyService({
           ? '@prefix present'
           : `status=${response.status}, ct=${response.headers.get('content-type')}, hasPrefix=${prefixOk}`
         checks.push({ name: 'detail_turtle', ok, status: response.status, detail })
+      }
+    }
+
+    // 5d. CNML status integration link
+    {
+      const statusUrl = detailLinks?.cnml?.status
+      if (!statusUrl) {
+        checks.push({ name: 'cnml_status_link', ok: false, status: null, detail: 'skipped: no CNML status link in detail JSON' })
+      } else {
+        const { response, error } = await safeFetch(fetchImpl, statusUrl)
+        if (error) {
+          checks.push({ name: 'cnml_status_link', ok: false, status: null, detail: error })
+        } else {
+          const { data, error: jsonErr } = await readJson(response)
+          const ok = response.status === 200 && !jsonErr && data?.schema === 'cnml-cert-status/1'
+          checks.push({
+            name: 'cnml_status_link',
+            ok,
+            status: response.status,
+            detail: ok ? `status=${data.status}` : jsonErr || `status=${response.status}, body=${JSON.stringify(data)}`,
+          })
+        }
       }
     }
   }

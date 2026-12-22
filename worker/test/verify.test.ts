@@ -94,6 +94,12 @@ function makeMockFetch(opts: MockOptions = {}) {
             num: 'R060/2000-GB1-2005.02 Rev. 1',
             localPath: 'certificates/R60/2000/sample.pdf',
             registerView: 'https://www.oiml.org/en/oiml-cs/certificat_view?certificate=R060/2000-GB1-2005.02',
+            links: {
+              cnml: {
+                verify: 'https://oimlsmart.org/cnml/verify/?certificate=R060%2F2000-GB1-2005.02%20Rev.%201',
+                status: 'https://oimlsmart.org/cnml/api/status/R060%2F2000-GB1-2005.02%20Rev.%201.json',
+              },
+            },
           },
         }),
         { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } },
@@ -141,6 +147,13 @@ function makeMockFetch(opts: MockOptions = {}) {
           { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } },
         )
       }
+    }
+
+    if (url.pathname.startsWith('/cnml/api/status/')) {
+      return new Response(
+        JSON.stringify({ schema: 'cnml-cert-status/1', certificateId: 'R060/2000-GB1-2005.02 Rev. 1', status: 'valid' }),
+        { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } },
+      )
     }
 
     if (url.pathname.startsWith('/pdfs/')) {
@@ -191,7 +204,7 @@ test('verifyService passes all checks with public PDF (200 and 206)', async () =
     })
     assert.equal(result.ok, true)
     assert.equal(result.origin, 'https://certificates.oimlsmart.org')
-    assert.equal(result.checks.length, 11)
+    assert.equal(result.checks.length, 12)
     assert.ok(result.checks.every((c) => c.ok))
     assert.match(formatReport(result), /Verify https:\/\/certificates\.oimlsmart\.org: PASS/)
   }
