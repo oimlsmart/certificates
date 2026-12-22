@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@astrojs/vue": "^7.0.0",
-    "@oimlsmart/site-shell": "0.2.4",
+    "@oimlsmart/site-shell": "0.2.6",
     "@tailwindcss/vite": "^4.0.0",
     "astro": "^7.0.7",
     "marked": "^15.0.12",
