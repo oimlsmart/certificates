@@ -24,6 +24,13 @@ function makeMockFetch(opts: MockOptions = {}) {
     const headers = new Headers(init?.headers)
     const accept = headers.get('accept') || ''
 
+    if (url.pathname === '/') {
+      return new Response('<!doctype html><html><title>OIML-CS Certificates</title></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      })
+    }
+
     if (url.pathname === '/healthz') {
       if (healthzStatus !== 200) {
         return new Response(JSON.stringify({ status: 'error', error: 'store_unavailable' }), {
@@ -99,6 +106,10 @@ function makeMockFetch(opts: MockOptions = {}) {
                 verify: 'https://oimlsmart.org/cnml/verify/?certificate=R060%2F2000-GB1-2005.02%20Rev.%201',
                 status: 'https://oimlsmart.org/cnml/api/status/R060%2F2000-GB1-2005.02%20Rev.%201.json',
               },
+              recommendation: { id: 'R60', url: 'https://oimlsmart.org/publications/pub/r60/' },
+              vocabulary: [
+                { term: 'oiml-certificate', url: 'https://oimlsmart.org/vocab/terms/oiml-certificate' },
+              ],
             },
           },
         }),
@@ -147,6 +158,13 @@ function makeMockFetch(opts: MockOptions = {}) {
           { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } },
         )
       }
+    }
+
+    if (url.pathname === '/publications/pub/r60/' || url.pathname.startsWith('/vocab/terms/')) {
+      return new Response('<html>cross-link</html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      })
     }
 
     if (url.pathname.startsWith('/cnml/api/status/')) {
@@ -204,7 +222,7 @@ test('verifyService passes all checks with public PDF (200 and 206)', async () =
     })
     assert.equal(result.ok, true)
     assert.equal(result.origin, 'https://certificates.oimlsmart.org')
-    assert.equal(result.checks.length, 12)
+    assert.equal(result.checks.length, 14)
     assert.ok(result.checks.every((c) => c.ok))
     assert.match(formatReport(result), /Verify https:\/\/certificates\.oimlsmart\.org: PASS/)
   }

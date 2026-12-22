@@ -80,7 +80,7 @@ export function buildCertificateLinks(
   const recId = normalizeRecommendation(cert.recommendation) ?? cert.recommendation
   const recommendation = {
     id: recId,
-    url: `${resolved.publicationsOrigin}/r/${encodeURIComponent(recId)}`,
+    url: `${resolved.publicationsOrigin}/pub/${encodeURIComponent(recId.toLowerCase())}/`,
   }
 
   const terms = ['oiml-certificate', 'type-evaluation', 'measuring-instrument']

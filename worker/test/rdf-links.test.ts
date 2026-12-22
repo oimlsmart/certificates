@@ -76,7 +76,7 @@ test('buildCertificateLinks builds canonical CNML, recommendation, vocab, and PD
   )
   assert.deepEqual(linksWithPdf.recommendation, {
     id: 'R60',
-    url: 'https://oimlsmart.org/publications/r/R60',
+    url: 'https://oimlsmart.org/publications/pub/r60/',
   })
   assert.ok(linksWithPdf.vocabulary.some((v) => v.term === 'oiml-certificate'))
   assert.ok(linksWithPdf.vocabulary.some((v) => v.term === 'issuing-authority'))
@@ -113,7 +113,7 @@ test('GET /v1/certificates negotiates text/turtle with ItemList and item triples
   assert.ok(body.includes('schema:itemListElement'))
   assert.ok(body.includes(`<${ORIGIN}/v1/certificates/1>`))
   assert.ok(body.includes('a schema:CreativeWork'))
-  assert.ok(body.includes('dcterms:conformsTo <https://oimlsmart.org/publications/r/R60>'))
+  assert.ok(body.includes('dcterms:conformsTo <https://oimlsmart.org/publications/pub/r60/>'))
 })
 
 test('GET /v1/certificates/:id negotiates text/turtle with full cross-links and escapes literals', async () => {
@@ -139,7 +139,7 @@ test('GET /v1/certificates/:id negotiates text/turtle with full cross-links and 
       'oiml:cnmlStatus <https://oimlsmart.org/cnml/api/status/R060%2F2000-GB1-2005.02%20Rev.%201.json>',
     ),
   )
-  assert.ok(body.includes('dcterms:conformsTo <https://oimlsmart.org/publications/r/R60>'))
+  assert.ok(body.includes('dcterms:conformsTo <https://oimlsmart.org/publications/pub/r60/>'))
   assert.ok(
     body.includes('schema:about <https://oimlsmart.org/vocab/terms/oiml-certificate>'),
   )
@@ -187,7 +187,7 @@ test('GET /v1/certificates/:id JSON and JSON-LD responses include cross-links an
   )
   assert.deepEqual(jsonPayload.certificate.links.recommendation, {
     id: 'R60',
-    url: 'https://oimlsmart.org/publications/r/R60',
+    url: 'https://oimlsmart.org/publications/pub/r60/',
   })
   assert.ok(jsonPayload.certificate.links.vocabulary.length >= 4)
 
@@ -209,7 +209,7 @@ test('GET /v1/certificates/:id JSON and JSON-LD responses include cross-links an
     'https://oimlsmart.org/cnml/api/status/R060%2F2000-GB1-2005.02%20Rev.%201.json',
   )
   assert.deepEqual(ldPayload['dcterms:conformsTo'], {
-    '@id': 'https://oimlsmart.org/publications/r/R60',
+    '@id': 'https://oimlsmart.org/publications/pub/r60/',
     identifier: 'R60',
   })
   assert.ok(Array.isArray(ldPayload.about))
@@ -239,7 +239,7 @@ test('CNML_ORIGIN, PUBLICATIONS_ORIGIN, and VOCAB_ORIGIN are configurable', asyn
   )
   assert.equal(
     jsonPayload.certificate.links.recommendation.url,
-    'https://pubs.staging.example/docs/r/R60',
+    'https://pubs.staging.example/docs/pub/r60/',
   )
   assert.equal(
     jsonPayload.certificate.links.vocabulary[0].url,
@@ -254,7 +254,7 @@ test('CNML_ORIGIN, PUBLICATIONS_ORIGIN, and VOCAB_ORIGIN are configurable', asyn
   const turtleBody = await turtleRes.text()
   assert.ok(turtleBody.includes('@prefix oiml: <https://vocab.staging.example/terms/> .'))
   assert.ok(
-    turtleBody.includes('dcterms:conformsTo <https://pubs.staging.example/docs/r/R60>'),
+    turtleBody.includes('dcterms:conformsTo <https://pubs.staging.example/docs/pub/r60/>'),
   )
   assert.ok(
     turtleBody.includes(
