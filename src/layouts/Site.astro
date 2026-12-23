@@ -22,10 +22,11 @@ interface Props {
 const { title, description } = Astro.props
 ---
 
-<Shell title={title} description={description} brand={BRAND} nav={NAV_MODEL} footer={FOOTER}>
+<Shell title={title} description={description} brand={BRAND} nav={NAV_MODEL} footer={FOOTER} externalFonts={false}>
   <!-- Search engines stay out of every OIML SMART site; the meta rides
        the shell's head slot so every page carries it. Crawl stays open
        (public/robots.txt allows) so the de-index propagates. -->
+  <link rel="stylesheet" href="/certificates/fonts/fonts.css" slot="head" />
   <meta name="robots" content="noindex, nofollow" slot="head" />
   <slot />
 </Shell>
